@@ -26,6 +26,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy # Depend on redis being healthy too
+    labels:
+      - "traefik.enable=true"
+      # Match /api, /open, assets etc.
+      - "traefik.http.routers.opnform-api.rule=Host(`${DOMAIN}`) && PathPrefix(`/api`, `/open`, `/forms`, `/local`)"
+      - "traefik.http.routers.opnform-api.entrypoints=websecure"
+      - "traefik.http.routers.opnform-api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.opnform-api.loadbalancer.server.port=9000"
     healthcheck:
       test: ["CMD-SHELL", "php /usr/share/nginx/html/artisan about || exit 1"]
       interval: 30s
@@ -74,6 +81,12 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.opnform-ui.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.opnform-ui.entrypoints=websecure"
+      - "traefik.http.routers.opnform-ui.tls.certresolver=letsencrypt"
+      - "traefik.http.services.opnform-ui.loadbalancer.server.port=3000"
     healthcheck:
       test:
         ["CMD-SHELL", "wget --spider -q http://localhost:3000/login || exit 1"]
@@ -107,25 +120,28 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
   ingress:
-    image: nginx:1
-    container_name: opnform-ingress
-    volumes:
-      - ./docker/nginx.conf:/etc/nginx/templates/default.conf.template
+    image: traefik:latest
+    container_name: traefik
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      # Redirect HTTP → HTTPS
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      # Let's Encrypt TLS
+      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
     ports:
-      - 80:80
-    environment:
-      - NGINX_MAX_BODY_SIZE=64m
-    depends_on:
-      api:
-        condition: service_started
-      ui:
-        condition: service_started
-    healthcheck:
-      test: ["CMD-SHELL", "nginx -t && curl -f http://localhost/ || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+    restart: always
 
 volumes:
   postgres-data:

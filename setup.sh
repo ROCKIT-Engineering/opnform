@@ -50,3 +50,6 @@ set_env_value "$ENV_FILE" "JWT_SECRET" "$JWT_SECRET"
 SHARED_SECRET=$(generate_secret)
 set_env_value "$ENV_FILE" "FRONT_API_SECRET" "$SHARED_SECRET"
 set_env_value "$CLIENT_ENV_FILE" "NUXT_API_SECRET" "$SHARED_SECRET"
+
+# Create LetsEncrypt direktory
+mkdir letsencrypt
